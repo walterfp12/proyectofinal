@@ -1,0 +1,74 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider          = "sqlserver"
+  url               = env("DATABASE_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  passwordHash  String
+  firstName     String
+  lastName      String
+  role          String         @db.VarChar(20)
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  refreshTokens RefreshToken[]
+  queueEntries  QueueEntry[]   @relation("QueueTriageUser")
+}
+
+model RefreshToken {
+  id        String   @id
+  token     String
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Clinic {
+  id           String        @id @default(uuid())
+  name         String
+  description  String?
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  queueEntries QueueEntry[]
+}
+
+model Patient {
+  id           String        @id @default(uuid())
+  documentId   String?       @unique
+  firstName    String
+  lastName     String
+  birthDate    DateTime?
+  phoneNumber  String?
+  email        String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  queueEntries QueueEntry[]
+}
+
+model QueueEntry {
+  id           String       @id @default(uuid())
+  clinicId     String
+  clinic       Clinic       @relation(fields: [clinicId], references: [id])
+  patientId    String
+  patient      Patient      @relation(fields: [patientId], references: [id])
+  triageUserId String?
+  triageUser   User?        @relation("QueueTriageUser", fields: [triageUserId], references: [id])
+  priority     Int
+  status       String       @default("WAITING") @db.VarChar(20)
+  triageNotes  String?
+  calledAt     DateTime?
+  attendedAt   DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+}

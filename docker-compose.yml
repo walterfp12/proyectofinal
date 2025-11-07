@@ -1,0 +1,50 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/azure-sql-edge:latest
+    platform: linux/arm64
+    container_name: cola-turnos-sqlserver
+    environment:
+      ACCEPT_EULA: "1"
+      MSSQL_SA_PASSWORD: "ColaTurnosPwd123!"
+      MSSQL_PID: "Developer"
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P 'ColaTurnosPwd123!' -Q 'SELECT 1' || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  # API se ejecuta directamente en el host para evitar problemas de red
+  # api:
+  #   build:
+  #     context: .
+  #     dockerfile: apps/api/Dockerfile
+  #   platform: linux/amd64
+  #   container_name: cola-turnos-api
+  #   ports:
+  #     - "4000:4000"
+  #   environment:
+  #     NODE_ENV: development
+  #     PORT: 4000
+  #     DATABASE_URL: "sqlserver://cola-turnos-sqlserver:1433;database=ColaTurnos;user=sa;password=ColaTurnosPwd123!;encrypt=true;trustServerCertificate=true"
+  #     JWT_SECRET: "super-secreto-acceso-123456"
+  #     JWT_REFRESH_SECRET: "super-secreto-refresh-123456"
+  #     JWT_EXPIRES_IN: "15m"
+  #     JWT_REFRESH_EXPIRES_IN: "7d"
+  #     CORS_ORIGIN: "http://localhost:5173,http://localhost:5174"
+  #     LOG_LEVEL: "debug"
+  #   depends_on:
+  #     sqlserver:
+  #       condition: service_healthy
+  #   restart: unless-stopped
+  #   volumes:
+  #     - ./apps/api/src:/workspace/apps/api/src
+  #     - ./apps/api/prisma:/workspace/apps/api/prisma
+
+volumes:
+  sqlserver-data:

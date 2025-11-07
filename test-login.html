@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Login - Sistema Cola de Turnos</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            margin-top: 0;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #666;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #007AFF;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+        button:hover {
+            background: #0051D5;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 5px;
+            display: none;
+        }
+        .result.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .result.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .result pre {
+            margin: 10px 0 0 0;
+            padding: 10px;
+            background: rgba(0,0,0,0.05);
+            border-radius: 3px;
+            overflow-x: auto;
+            font-size: 12px;
+        }
+        .status {
+            margin-bottom: 20px;
+            padding: 10px;
+            background: #e7f3ff;
+            border-left: 4px solid #007AFF;
+            border-radius: 3px;
+        }
+        .status-item {
+            margin: 5px 0;
+        }
+        .status-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 3px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .status-badge.ok {
+            background: #28a745;
+            color: white;
+        }
+        .status-badge.error {
+            background: #dc3545;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧪 Test de Login - Sistema Cola de Turnos</h1>
+        
+        <div class="status" id="status">
+            <div class="status-item">
+                <strong>API Health:</strong> 
+                <span class="status-badge" id="health-badge">Verificando...</span>
+                <span id="health-url"></span>
+            </div>
+            <div class="status-item">
+                <strong>API URL:</strong> <code id="api-url">http://localhost:4000/api/v1</code>
+            </div>
+        </div>
+
+        <form id="loginForm">
+            <div class="form-group">
+                <label for="email">Email:</label>
+                <input type="email" id="email" value="admin@hospital.local" required>
+            </div>
+            <div class="form-group">
+                <label for="password">Password:</label>
+                <input type="password" id="password" value="123456" required>
+            </div>
+            <button type="submit">🚀 Probar Login</button>
+        </form>
+
+        <div id="result" class="result"></div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:4000/api/v1';
+
+        // Verificar health al cargar
+        async function checkHealth() {
+            const healthBadge = document.getElementById('health-badge');
+            const healthUrl = document.getElementById('health-url');
+            
+            try {
+                const response = await fetch('http://localhost:4000/health');
+                const data = await response.json();
+                
+                if (response.ok) {
+                    healthBadge.textContent = 'OK ✓';
+                    healthBadge.className = 'status-badge ok';
+                    healthUrl.textContent = `(uptime: ${Math.round(data.uptime)}s)`;
+                } else {
+                    throw new Error('Health check failed');
+                }
+            } catch (error) {
+                healthBadge.textContent = 'ERROR ✗';
+                healthBadge.className = 'status-badge error';
+                healthUrl.textContent = `(${error.message})`;
+            }
+        }
+
+        // Ejecutar health check
+        checkHealth();
+
+        // Manejar el formulario de login
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const resultDiv = document.getElementById('result');
+            
+            resultDiv.style.display = 'none';
+            resultDiv.textContent = 'Enviando petición...';
+            resultDiv.className = 'result';
+            resultDiv.style.display = 'block';
+            
+            try {
+                const response = await fetch(`${API_BASE}/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ email, password })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    resultDiv.className = 'result success';
+                    resultDiv.innerHTML = `
+                        <strong>✅ LOGIN EXITOSO</strong>
+                        <div style="margin-top: 10px;">
+                            <strong>Usuario:</strong> ${data.user.fullName} (${data.user.email})<br>
+                            <strong>Rol:</strong> ${data.user.role}
+                        </div>
+                        <pre>${JSON.stringify(data, null, 2)}</pre>
+                    `;
+                } else {
+                    resultDiv.className = 'result error';
+                    resultDiv.innerHTML = `
+                        <strong>❌ ERROR DE LOGIN</strong>
+                        <pre>${JSON.stringify(data, null, 2)}</pre>
+                    `;
+                }
+            } catch (error) {
+                resultDiv.className = 'result error';
+                resultDiv.innerHTML = `
+                    <strong>❌ ERROR DE CONEXIÓN</strong>
+                    <p>${error.message}</p>
+                    <p><small>Verifica que Docker esté corriendo y que los servicios estén levantados.</small></p>
+                `;
+            }
+            
+            resultDiv.style.display = 'block';
+        });
+    </script>
+</body>
+</html>

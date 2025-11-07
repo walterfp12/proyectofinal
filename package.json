@@ -1,0 +1,21 @@
+{
+  "name": "sistema-cola-turnos",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace @cola/api run dev",
+    "dev:web": "npm --workspace @cola/web run dev",
+    "build": "npm --workspace @cola/api run build && npm --workspace @cola/web run build",
+    "lint": "npm --workspace @cola/api run lint && npm --workspace @cola/web run lint",
+    "test": "npm --workspace @cola/api run test && npm --workspace @cola/web run test"
+  },
+  "devDependencies": {
+    "patch-package": "^8.0.1"
+  }
+}
