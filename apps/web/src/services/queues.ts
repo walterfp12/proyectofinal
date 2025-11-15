@@ -20,6 +20,8 @@ export interface QueueEntry {
   calledAt?: string | null;
   attendedAt?: string | null;
   finishedAt?: string | null;
+  reassignedAt?: string | null;
+  reassignmentReason?: string | null;
   createdAt: string;
   patient: Patient;
 }
@@ -50,6 +52,17 @@ export const updateQueueStatus = async (
 ): Promise<QueueEntry> => {
   const { data } = await api.post<{ queueEntry: QueueEntry }>(
     `/queues/${queueEntryId}/status`,
+    payload
+  );
+  return data.queueEntry;
+};
+
+export const reassignQueueEntry = async (
+  queueEntryId: string,
+  payload: { clinicId: string; reason: string }
+): Promise<QueueEntry> => {
+  const { data } = await api.post<{ queueEntry: QueueEntry }>(
+    `/queues/${queueEntryId}/reassign`,
     payload
   );
   return data.queueEntry;

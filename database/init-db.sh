@@ -68,6 +68,8 @@ CREATE TABLE Queue (
     estimatedWaitTime INT,
     calledAt DATETIME2,
     completedAt DATETIME2,
+    reassignedAt DATETIME2,
+    reassignmentReason NVARCHAR(500),
     createdAt DATETIME2 NOT NULL DEFAULT GETDATE(),
     updatedAt DATETIME2 NOT NULL DEFAULT GETDATE(),
     FOREIGN KEY (patientId) REFERENCES Patient(id),

@@ -12,6 +12,7 @@ import {
   callNextPatient,
   enqueuePatient,
   fetchQueue,
+  reassignQueueEntry,
   type QueueEntry
 } from '../services/queues';
 import { getSocket, connectSocket } from '../services/socket';
@@ -48,6 +49,10 @@ export const ReceptionDashboard = (): JSX.Element => {
   const [triageNotes, setTriageNotes] = useState('');
   const [enqueueError, setEnqueueError] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<Patient[]>([]);
+  const [reassignTarget, setReassignTarget] = useState<QueueEntry | null>(null);
+  const [reassignClinicId, setReassignClinicId] = useState('');
+  const [reassignReason, setReassignReason] = useState('');
+  const [reassignError, setReassignError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!selectedClinicId && clinics.length > 0) {
@@ -60,6 +65,20 @@ export const ReceptionDashboard = (): JSX.Element => {
       connectSocket(accessToken);
     }
   }, [accessToken]);
+
+  useEffect(() => {
+    if (!reassignTarget) {
+      setReassignClinicId('');
+      setReassignReason('');
+      setReassignError(null);
+      return;
+    }
+
+    const nextClinic = clinics.find((clinic) => clinic.id !== reassignTarget.clinicId);
+    setReassignClinicId(nextClinic?.id ?? '');
+    setReassignReason('');
+    setReassignError(null);
+  }, [reassignTarget, clinics]);
 
   const queueQuery = useQuery({
     queryKey: ['queue', selectedClinicId],
@@ -115,6 +134,14 @@ export const ReceptionDashboard = (): JSX.Element => {
     }
   });
 
+  const reassignMutation = useMutation({
+    mutationFn: ({ queueEntryId, clinicId, reason }: {
+      queueEntryId: string;
+      clinicId: string;
+      reason: string;
+    }) => reassignQueueEntry(queueEntryId, { clinicId, reason })
+  });
+
   const logoutMutation = useMutation({
     mutationFn: () => (refreshToken ? logoutService(refreshToken) : Promise.resolve()),
     onSettled: () => {
@@ -162,10 +189,61 @@ export const ReceptionDashboard = (): JSX.Element => {
     }
   };
 
+  const handleOpenReassign = (entry: QueueEntry) => {
+    setReassignTarget(entry);
+  };
+
+  const closeReassignModal = () => {
+    setReassignTarget(null);
+    setReassignClinicId('');
+    setReassignReason('');
+    setReassignError(null);
+  };
+
+  const handleReassignSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!reassignTarget || !reassignClinicId) {
+      setReassignError('Selecciona una clínica de destino.');
+      return;
+    }
+
+    if (!reassignReason.trim()) {
+      setReassignError('El motivo de la reasignación es obligatorio.');
+      return;
+    }
+
+    try {
+      const targetEntry = reassignTarget;
+      const newClinicId = reassignClinicId;
+      await reassignMutation.mutateAsync({
+        queueEntryId: targetEntry.id,
+        clinicId: newClinicId,
+        reason: reassignReason.trim()
+      });
+
+      queryClient.invalidateQueries({ queryKey: ['queue', targetEntry.clinicId] });
+      queryClient.invalidateQueries({ queryKey: ['queue', newClinicId] });
+      closeReassignModal();
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        setReassignError(error.response?.data?.message ?? 'No se pudo reasignar el turno.');
+      } else {
+        setReassignError('No se pudo reasignar el turno.');
+      }
+    }
+  };
+
   const selectedClinic = useMemo<Clinic | undefined>(
     () => clinics.find((clinic) => clinic.id === selectedClinicId),
     [clinics, selectedClinicId]
   );
+
+  const availableClinicsForReassign = useMemo(() => {
+    if (!reassignTarget) {
+      return [];
+    }
+    return clinics.filter((clinic) => clinic.id !== reassignTarget.clinicId);
+  }, [clinics, reassignTarget]);
 
   const queue = queueQuery.data ?? [];
 
@@ -422,37 +500,125 @@ export const ReceptionDashboard = (): JSX.Element => {
             <p className="text-sm text-slate-500">Aún no hay pacientes en la cola.</p>
           ) : (
             <div className="space-y-3">
-              {queue.map((entry) => (
-                <article
-                  key={entry.id}
-                  className="rounded-lg border border-slate-200 p-4"
-                >
-                  <header className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-semibold text-slate-800">
-                        {entry.patient.firstName} {entry.patient.lastName}
+              {queue.map((entry) => {
+                const hasAlternativeClinic = clinics.some((clinic) => clinic.id !== entry.clinicId);
+                return (
+                  <article key={entry.id} className="rounded-lg border border-slate-200 p-4">
+                    <header className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-slate-800">
+                          {entry.patient.firstName} {entry.patient.lastName}
+                        </p>
+                        <p className="text-xs uppercase tracking-wide text-slate-400">
+                          Prioridad {entry.priority}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          {entry.status.replace('_', ' ')}
+                        </span>
+                        {hasAlternativeClinic && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReassign(entry)}
+                            className="text-xs font-semibold text-sky-600 hover:text-sky-500"
+                          >
+                            Reasignar
+                          </button>
+                        )}
+                      </div>
+                    </header>
+                    {entry.triageNotes && (
+                      <p className="mt-2 text-sm text-slate-500">
+                        Notas: {entry.triageNotes}
                       </p>
-                      <p className="text-xs uppercase tracking-wide text-slate-400">
-                        Prioridad {entry.priority}
+                    )}
+                    {entry.reassignmentReason && (
+                      <p className="mt-2 text-xs text-amber-600">
+                        Reasignado{entry.reassignedAt ? ` el ${new Date(entry.reassignedAt).toLocaleString()}` : ''}: {entry.reassignmentReason}
                       </p>
-                    </div>
-                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      {entry.status.replace('_', ' ')}
-                    </span>
-                  </header>
-                  {entry.triageNotes && (
-                    <p className="mt-2 text-sm text-slate-500">
-                      Notas: {entry.triageNotes}
-                    </p>
-                  )}
-                  <footer className="mt-3 text-xs text-slate-400">
-                    Registrado {new Date(entry.createdAt).toLocaleString()}
-                  </footer>
-                </article>
-              ))}
+                    )}
+                    <footer className="mt-3 text-xs text-slate-400">
+                      Registrado {new Date(entry.createdAt).toLocaleString()}
+                    </footer>
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
+      {reassignTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 px-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h4 className="text-lg font-semibold text-slate-800">Reasignar turno</h4>
+            <p className="mt-1 text-sm text-slate-500">
+              {reassignTarget.patient.firstName} {reassignTarget.patient.lastName}
+            </p>
+            {availableClinicsForReassign.length === 0 ? (
+              <div className="mt-4 space-y-4">
+                <p className="text-sm text-slate-600">
+                  No hay otras clínicas activas para mover este turno.
+                </p>
+                <button
+                  type="button"
+                  onClick={closeReassignModal}
+                  className="w-full rounded-lg bg-slate-800 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+                >
+                  Cerrar
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleReassignSubmit} className="mt-4 space-y-4">
+                <div>
+                  <label className="text-sm font-medium text-slate-600">Nueva clínica</label>
+                  <select
+                    value={reassignClinicId}
+                    onChange={(event) => setReassignClinicId(event.target.value)}
+                    className="field mt-1"
+                  >
+                    <option value="">Selecciona una clínica</option>
+                    {availableClinicsForReassign.map((clinic) => (
+                      <option key={clinic.id} value={clinic.id}>
+                        {clinic.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-slate-600">Motivo del cambio</label>
+                  <textarea
+                    value={reassignReason}
+                    onChange={(event) => setReassignReason(event.target.value)}
+                    className="field mt-1 min-h-[120px]"
+                    placeholder="Describe la razón del traslado"
+                    required
+                  />
+                </div>
+                {reassignError && (
+                  <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{reassignError}</p>
+                )}
+                <div className="flex justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={closeReassignModal}
+                    className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:border-slate-400"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={reassignMutation.isPending || !reassignClinicId}
+                    className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-75"
+                  >
+                    {reassignMutation.isPending ? 'Guardando...' : 'Confirmar'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
       </main>
     </div>
   );

@@ -79,6 +79,8 @@ CREATE TABLE [dbo].[QueueEntry] (
     [calledAt] DATETIME2,
     [attendedAt] DATETIME2,
     [finishedAt] DATETIME2,
+    [reassignedAt] DATETIME2,
+    [reassignmentReason] NVARCHAR(500),
     [createdAt] DATETIME2 NOT NULL CONSTRAINT [QueueEntry_createdAt_df] DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT [QueueEntry_pkey] PRIMARY KEY CLUSTERED ([id])
 );
